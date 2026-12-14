@@ -1,6 +1,6 @@
 # Builds the same installable balatro.zip layout as PortMaster's release builder
-# and publishes it with the Android APK in a draft GitHub release for
-# a maintainer to inspect and publish.
+# and attaches it, the Android APK and recompa.json to a draft GitHub
+# release for a maintainer to inspect and publish.
 #
 # Run it by pushing a tag (git tag v1.2.0 && git push origin v1.2.0). Release
 # tags are protected in GitHub, so the workflow deliberately does not create
@@ -370,7 +370,7 @@ jobs:
               echo
               echo "### Android"
               echo
-              echo "Install \`$APK_NAME\`. On first launch, choose your own \`Balatro.exe\`; importing and patching happen on the device."
+              echo "Install \`$APK_NAME\`. On first launch, choose your own \`Balatro.exe\` (Windows) or \`Balatro.love\` (macOS). Balatro Lite patches the file on your device."
               echo
               echo "### PortMaster"
               echo
@@ -484,7 +484,7 @@ jobs:
           APK_PATH: ${{ steps.android.outputs.path }}
         run: |
           set -euo pipefail
-          gh release create "$VERSION" "$ZIP_PATH" "$APK_PATH" \
+          gh release create "$VERSION" "$ZIP_PATH" "$APK_PATH" recompa.json \
             --title "Balatro $VERSION" \
             --notes-file notes.md \
             --draft \

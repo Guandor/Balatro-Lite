@@ -1,0 +1,33 @@
+{
+  "$schema": "https://recompa.app/schema/recompa.json",
+  "format": 1,
+  "kind": "port",
+  "name": "Balatro Lite",
+  "game": "Balatro",
+  "original_platform": "pc",
+  "type": "source-port",
+  "description": "Balatro Lite runs Balatro on Android with an optional small-screen layout and reduced visual effects. You need your own Steam copy of Balatro 1.0.1o.",
+  "genres": ["puzzle"],
+  "dual_screen": false,
+  "asset_pattern": "^balatrolite-v[0-9][0-9A-Za-z.-]*\\.apk$",
+  "assets": [
+    {
+      "id": "game",
+      "label": "Balatro 1.0.1o game file",
+      "accepted": [
+        {
+          "sha1": "b37282b28749c6b1d057de10efc8d43a4fade95a",
+          "label": "Windows 1.0.1o",
+          "format": "exe"
+        },
+        {
+          "sha1": "39a153a9e6097210d12c594aef9d280d9a164fa3",
+          "label": "macOS 1.0.1o",
+          "format": "love"
+        }
+      ],
+      "delivery": { "mode": "in_app_picker" },
+      "instructions_md": "In Steam, right-click Balatro and select **Manage → Browse local files**. Copy `Balatro.exe` (Windows) or `Balatro.app/Contents/Resources/Balatro.love` (macOS) to your Android device. On first launch, tap **Choose Balatro.exe** in Balatro Lite and select the file you copied."
+    }
+  ]
+}
