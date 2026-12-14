@@ -1,6 +1,6 @@
-# Balatro
+# Balatro Lite
 
-A [PortMaster](https://portmaster.games/) port of [Balatro](https://www.playbalatro.com/) — the poker-inspired roguelike deck builder — with its interface rebuilt for the small screens of Linux handhelds.
+A [PortMaster](https://portmaster.games/) and Android port of [Balatro](https://www.playbalatro.com/) — the poker-inspired roguelike deck builder — with its interface rebuilt for the small screens.
 
 <!-- PORTMASTER_REPACK_REMOVE_START -->
 This repository also builds **Balatro Lite for Android**. The Android app uses the same small-screen patches but remains independently named and packaged, so existing Android installations keep their application identity and update path.
