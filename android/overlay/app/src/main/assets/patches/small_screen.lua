@@ -203,13 +203,23 @@ end
 -- are caught by the wrapper above.
 retune_fonts()
 
--- Use the Brick's vertical pixels instead of preserving a desktop-width playfield.
--- Gameplay cards retain their normal dimensions; only the persistent owned-Joker
--- strip is reduced, without changing its capacity or any card behaviour.
+-- Apply the owned strip's scale to the dimensions used by Card:set_ability
+-- and Card:load. Start from the base size so a second layout pass is harmless.
 local function resize_owned_joker(card)
     if not card then return end
     local target_w = G.CARD_W*OWNED_JOKER_SCALE
     local target_h = G.CARD_H*OWNED_JOKER_SCALE
+    local center = card.config and card.config.center
+    local name = center and center.name
+    if name == 'Half Joker' then
+        target_h = target_h/1.7
+    elseif name == 'Photograph' then
+        target_h = target_h/1.2
+    elseif name == 'Square Joker' then
+        target_h = target_w
+    elseif name == 'Wee Joker' then
+        target_w, target_h = target_w*0.7, target_h*0.7
+    end
     if math.abs(card.T.w-target_w) > 0.001 or
        math.abs(card.T.h-target_h) > 0.001 then
         card:hard_set_T(nil, nil, target_w, target_h)
@@ -292,17 +302,18 @@ local function apply_hand_card_scale()
     for _, card in ipairs(G.hand.cards) do resize_hand_card(card, scale) end
 end
 
--- Newly purchased Jokers enter the existing area after start_run has completed.
-local original_cardarea_emplace = CardArea.emplace
-function CardArea:emplace(card, ...)
-    if self == G.jokers then
-        resize_owned_joker(card)
-    elseif self == G.hand then
-        resize_hand_card(card, hand_card_scale())
+-- Purchases and saved runs both assign the card's area before alignment.
+-- Loading a saved run skips CardArea:emplace.
+local original_set_card_area = Card.set_card_area
+function Card:set_card_area(area, ...)
+    if area == G.jokers then
+        resize_owned_joker(self)
+    elseif area == G.hand then
+        resize_hand_card(self, hand_card_scale())
     else
-        restore_played_card(card)
+        restore_played_card(self)
     end
-    return original_cardarea_emplace(self, card, ...)
+    return original_set_card_area(self, area, ...)
 end
 
 -- CardArea:move re-drives the hand to G.TILE_H minus its height on every frame,

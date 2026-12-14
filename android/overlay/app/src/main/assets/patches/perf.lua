@@ -1,23 +1,117 @@
--- Everything the port does for frame rate, and nothing else.
---
--- Two kinds of thing live here. The first is the effects: CRT, bloom, shadows,
--- screen shake and continuous motion are turned off, the two full-screen
--- shaders are trimmed, and the small texture sheets are used. The second is the
--- work behind an unchanged frame: caches for results that cannot have changed,
--- and garbage collection paced against what the frame actually allocated.
---
--- None of it depends on the room the game is drawn into, which is why it is
--- here rather than in the layout: choosing the original Balatro layout is a
--- choice about how the screen is arranged, and choosing this is a choice about
--- what that screen costs. Either answer goes with either layout.
---
--- The launcher's display setup decides whether this is taken. Answering "off"
--- also leaves the game's own source and shaders unpatched, so both halves of
--- the change come and go together. This file is loaded either way: with the
--- answer "off" its only job is to hand back the settings the other answer took.
+-- Both layouts use the same object cleanup and idle-card optimizations.
+-- The performance setting controls visual effects, frame cap and GC pacing.
 local PERF_OPTIMIZATIONS = G.BALATRO_LITE_PERF_OPTIMIZATIONS
 if PERF_OPTIMIZATIONS == nil then
     PERF_OPTIMIZATIONS = os.getenv('BALATRO_LITE_PERF_OPTIMIZATIONS') ~= '0'
+end
+
+-- Defeat stops emission but leaves the emitter registered for every frame.
+-- Wait for its last particle to expire, then detach only that burst. Running
+-- this in the event queue keeps removal outside the MOVEABLES iteration.
+local original_defeat = Blind.defeat
+function Blind:defeat(...)
+    local result = original_defeat(self, ...)
+    local burst = self.children.particles
+    if not burst then return result end
+
+    G.E_MANAGER:add_event(Event({
+        trigger = 'condition', blocking = false, blockable = false,
+        func = function()
+            if burst.REMOVED then return true end
+            if burst.max ~= 0 or #burst.particles > 0 then return false end
+            burst:remove()
+            if self.children.particles == burst then self.children.particles = nil end
+            return true
+        end,
+    }))
+    return result
+end
+
+-- The importer calls these from DynaText:update_text. Each letter position owns
+-- one LÖVE Text object, even when its digit changes on every score update.
+function DynaText:lite_glyph(previous, char)
+    local font = self.font.FONT
+    local glyph = previous and previous.letter
+    if not glyph then return love.graphics.newText(font, char) end
+    if glyph:getFont() ~= font then glyph:setFont(font) end
+    if previous.char ~= char then glyph:set(char) end
+    return glyph
+end
+
+function DynaText.lite_release_letters(letters, first)
+    if not letters then return end
+    for i = first, #letters do
+        letters[i].letter:release()
+        letters[i] = nil
+    end
+end
+
+local original_text_remove = DynaText.remove
+function DynaText:remove()
+    for _, str in ipairs(self.strings) do
+        DynaText.lite_release_letters(str.letters, 1)
+    end
+    return original_text_remove(self)
+end
+
+-- A deck preview uses copies. Challenge menus also use view_deck for banned
+-- Jokers, so only skip previews of ordinary and enhanced playing cards.
+local function idle_card(card)
+    local area = card.area
+    if not area or not card.STATIONARY or card.pinch.x or card.states.drag.is or
+       card.states.focus.is or card.children.focused_ui or card.states.hover.is then
+        return false
+    end
+    if area == G.deck or area == G.discard then
+        return card.facing == 'back' and card.sprite_facing == 'back'
+    end
+    return area.config.view_deck and card.facing == card.sprite_facing and
+        (card.ability.set == 'Default' or card.ability.set == 'Enhanced')
+end
+
+local original_card_update = Card.update
+function Card:update(dt)
+    if not idle_card(self) then return original_card_update(self, dt) end
+    if self.ability.perma_debuff then self.debuff = true end
+end
+
+-- The live piles have no idle animation. Check card order as well as count
+-- because a shuffle or a replacement can leave the pile the same size.
+local original_cardarea_align_cards = CardArea.align_cards
+function CardArea:align_cards(...)
+    if self ~= G.deck and self ~= G.discard then
+        return original_cardarea_align_cards(self, ...)
+    end
+
+    local cache = self.lite_pile_alignment
+    if self.shuffle_amt ~= 0 or (G.view_deck and G.view_deck[1] and G.view_deck[1].cards) then
+        self.lite_pile_alignment = nil
+        return original_cardarea_align_cards(self, ...)
+    end
+
+    local t, cards = self.T, self.cards
+    local room_width = G.ROOM and G.ROOM.T.w
+    local stable = cache and cache.count == #cards and cache.x == t.x and
+        cache.y == t.y and cache.w == t.w and cache.h == t.h and
+        cache.depth == self.config.deck_height and cache.room_width == room_width
+    for i = 1, #cards do
+        local card = cards[i]
+        if not card.STATIONARY or card.states.drag.is or card.pinch.x or
+           card.facing ~= 'back' or card.sprite_facing ~= 'back' then
+            self.lite_pile_alignment = nil
+            return original_cardarea_align_cards(self, ...)
+        end
+        if stable and cache[i] ~= card.ID then stable = false end
+    end
+    if stable then return end
+
+    cache = cache or {}
+    cache.count, cache.depth = #cards, self.config.deck_height
+    cache.room_width = room_width
+    cache.x, cache.y, cache.w, cache.h = t.x, t.y, t.w, t.h
+    for i = 1, #cards do cache[i] = cards[i].ID end
+    self.lite_pile_alignment = cache
+    return original_cardarea_align_cards(self, ...)
 end
 
 -- Balatro keeps its graphics settings in the profile, so the ones this turns
@@ -166,57 +260,6 @@ function UIElement:update_object(...)
        getmetatable(object) == DynaText then
         object.config.refresh_movement = false
     end
-    return result
-end
-
--- Settled face-down cards in the live draw pile need no per-card tooltip or
--- status maintenance. Resume the full update immediately for a flip, deck
--- inspection, focus, or as soon as a card moves to any other area. Permanent
--- debuffs remain enforced; deck/card-area input handling is unchanged.
-local original_card_update = Card.update
-function Card:update(dt)
-    if G.SETTINGS.reduced_motion and self.area == G.deck and
-       not G.VIEWING_DECK and self.facing == 'back' and
-       self.sprite_facing == 'back' and not self.pinch.x and
-       not self.states.focus.is and not self.children.focused_ui then
-        if self.ability and self.ability.perma_debuff then self.debuff = true end
-        return
-    end
-    return original_card_update(self, dt)
-end
-
--- Once the draw pile and all of its cards have settled, its absolute target
--- positions are unchanged. Avoid rewriting every buried card's target each
--- frame, but invalidate immediately for pile motion, shuffling, count changes,
--- dragging, a face-up card, or deck inspection.
-local original_cardarea_align_cards = CardArea.align_cards
-function CardArea:align_cards(...)
-    if not (G.SETTINGS.reduced_motion and self == G.deck and
-            not G.VIEWING_DECK and (self.shuffle_amt or 0) == 0) then
-        return original_cardarea_align_cards(self, ...)
-    end
-
-    local cache = self.lite_perf_deck_alignment
-    local stable = cache and cache.count == #self.cards and
-        cache.x == self.T.x and cache.y == self.T.y and
-        cache.w == self.T.w and cache.h == self.T.h
-    if stable then
-        for i = 1, #self.cards do
-            local card = self.cards[i]
-            if card.states.drag.is or card.facing == 'front' or
-               not card.STATIONARY then
-                stable = false
-                break
-            end
-        end
-    end
-    if stable then return end
-
-    local result = original_cardarea_align_cards(self, ...)
-    self.lite_perf_deck_alignment = cache or {}
-    cache = self.lite_perf_deck_alignment
-    cache.count, cache.x, cache.y = #self.cards, self.T.x, self.T.y
-    cache.w, cache.h = self.T.w, self.T.h
     return result
 end
 
@@ -436,32 +479,9 @@ function Sprite:draw(overlay)
 end
 end
 
--- Garbage collection paced against allocation rather than against the clock.
---
--- Balatro drives the collector by hand: every frame Game:update calls
--- nuGC(nil, nil, true), which spends a fixed 0.3ms of wall clock taking
--- collectgarbage('step', 1) increments, switches automatic collection off, and
--- forces a full collect only once the heap passes 300MB.
---
--- The slice is the problem. 0.3ms buys hundreds of steps on the desktop the
--- number was chosen on and a small fraction of that on a handheld CPU, while
--- the allocation behind it does not shrink to match: DynaText builds a fresh
--- love.graphics.newText for every letter each time its string changes, and in
--- a run the score, the chips, the mult and the money change constantly. Once a
--- frame allocates more than its slice can collect, the shortfall carries to the
--- next frame and never comes back. The heap climbs for the rest of the run,
--- every collection step has more to walk, and the frame rate sags with it --
--- until the 300MB net finally trips and stops the game dead for a moment, or
--- the player returns to the main menu, where delete_run drops the run's objects
--- in one go and the collector catches up. That the menu fixes it is the tell.
---
--- Sizing the step to what the frame actually allocated keeps the heap level on
--- any CPU: a slow device simply asks for a larger step. Automatic collection
--- stays off, so collection still happens at one predictable point in the frame
--- rather than wherever an allocation trips it, which is what the stock design
--- wanted. The ceilings below are only backstops now that the pacing does the
--- work, and they sit low enough that hitting one is not a visible stall on a
--- device with a handheld's memory.
+-- Game:update calls nuGC once per frame. The stock 0.3ms time slice can
+-- fall behind on slower CPUs, so size each step by the heap growth since
+-- the previous one. Even reused text still allocates Lua layout tables.
 if PERF_OPTIMIZATIONS then
 -- Enough of a step that an idle frame still makes progress, and a cap so one
 -- spike -- loading a run, opening the collection -- is caught up over several

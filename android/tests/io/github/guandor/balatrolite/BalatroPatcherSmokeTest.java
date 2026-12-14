@@ -48,6 +48,7 @@ public final class BalatroPatcherSmokeTest {
         );
 
         try (ZipFile archive = new ZipFile(patched)) {
+            checkSharedOptimizations(archive);
             String main = read(archive, "main.lua");
             int previous = -1;
             for (String module : new String[]{"options", "controls", "android_config", "small_screen", "perf"}) {
@@ -81,6 +82,7 @@ public final class BalatroPatcherSmokeTest {
             System.out::println
         );
         try (ZipFile archive = new ZipFile(original)) {
+            checkSharedOptimizations(archive);
             require(archive.getEntry("balatro_lite/small_screen.lua") == null,
                 "original layout unexpectedly contains the small-screen module");
             require(read(archive, "balatro_lite/android_config.lua").contains("false"),
@@ -100,6 +102,7 @@ public final class BalatroPatcherSmokeTest {
             true, false, System.out::println
         );
         try (ZipFile archive = new ZipFile(smallStock)) {
+            checkSharedOptimizations(archive);
             require(archive.getEntry("balatro_lite/small_screen.lua") != null,
                 "small/performance-off layout missing");
             require(read(archive, "balatro_lite/android_config.lua").contains("false"),
@@ -117,6 +120,7 @@ public final class BalatroPatcherSmokeTest {
             false, true, System.out::println
         );
         try (ZipFile archive = new ZipFile(originalOptimized)) {
+            checkSharedOptimizations(archive);
             require(archive.getEntry("balatro_lite/small_screen.lua") == null,
                 "original/performance-on build contains the small-screen module");
             require(read(archive, "balatro_lite/android_config.lua").contains("true"),
@@ -129,6 +133,16 @@ public final class BalatroPatcherSmokeTest {
         System.out.println(
             "All four layout/performance combinations verified."
         );
+    }
+
+    private static void checkSharedOptimizations(ZipFile archive) throws Exception {
+        String cards = read(archive, "card.lua");
+        require(!cards.contains("self.children.shadow = Moveable"), "unused shadow still allocated");
+        require(cards.contains("G.shared_shadow:draw_shader"), "visible card shadows removed");
+        String text = read(archive, "engine/text.lua");
+        require(text.contains("self:lite_glyph(old_letter, c)"), "glyph reuse missing");
+        require(text.contains("DynaText.lite_release_letters(old_letters, current_letter)"),
+            "unused glyph cleanup missing");
     }
 
     private static String read(ZipFile archive, String name) throws Exception {

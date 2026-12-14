@@ -44,6 +44,7 @@ final class BalatroPatcher {
         "main.lua",
         "globals.lua",
         "game.lua",
+        "card.lua",
         "cardarea.lua",
         "engine/text.lua",
         "functions/button_callbacks.lua",
@@ -315,6 +316,12 @@ final class BalatroPatcher {
                 }
                 break;
 
+            case "card.lua":
+                // Both construction and save loading allocate an unused Moveable.
+                // The visible card shadow is drawn with G.shared_shadow.
+                text = replaceExactly(text, "self.children.shadow = Moveable(0, 0, 0, 0)", "", 2, name);
+                break;
+
             case "cardarea.lua":
                 if (!performanceOptimizations) break;
                 text = replaceExactly(
@@ -355,6 +362,18 @@ final class BalatroPatcher {
                 break;
 
             case "engine/text.lua":
+                // Keep the game's layout and animation code. Only change how the
+                // drawables in a rebuilt string are allocated and retired.
+                text = replaceExactly(
+                    text, "love.graphics.newText(self.font.FONT, c)",
+                    "self:lite_glyph(old_letter, c)", 1, name
+                );
+                text = replaceExactly(
+                    text, "self.strings[k].W = tempW",
+                    "DynaText.lite_release_letters(old_letters, current_letter)\n" +
+                        "                self.strings[k].W = tempW",
+                    1, name
+                );
                 if (!performanceOptimizations) break;
                 text = replaceExactly(
                     text,
