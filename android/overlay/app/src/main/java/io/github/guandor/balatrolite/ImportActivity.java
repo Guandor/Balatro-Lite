@@ -63,6 +63,19 @@ public final class ImportActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Some launchers push a second entry point onto the running game's
+        // task. Let the activity underneath resume. Sending LÖVE another game
+        // intent would restart its native thread.
+        Intent launch = getIntent();
+        if (Intent.ACTION_MAIN.equals(launch.getAction()) &&
+            launch.hasCategory(Intent.CATEGORY_LAUNCHER) &&
+            (launch.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0 &&
+            !isTaskRoot()) {
+            finish();
+            return;
+        }
+
         gameDirectory = new File(getFilesDir(), "games");
         sourceLove = new File(gameDirectory, "source.love");
         patchedLove = new File(gameDirectory, "balatro-lite.love");
@@ -432,6 +445,11 @@ public final class ImportActivity extends Activity {
     }
 
     private void launchGame() {
+        // The user may have dismissed the task while the patch was running.
+        if (isFinishing() || worker.isShutdown()) {
+            return;
+        }
+
         Uri game = FileProvider.getUriForFile(
             this,
             BuildConfig.APPLICATION_ID + ".files",

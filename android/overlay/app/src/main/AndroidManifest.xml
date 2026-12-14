@@ -18,6 +18,7 @@
         android:exported="true"
         android:icon="@drawable/love"
         android:label="${NAME}"
+        android:launchMode="singleTop"
         android:screenOrientation="landscape"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
       <intent-filter>
@@ -27,12 +28,14 @@
       </intent-filter>
     </activity>
 
+    <!-- Keep the game in the launcher's task. ImportActivity finishes after
+         handing off, leaving one entry in Recents for the whole session. -->
     <activity
         android:name="org.love2d.android.GameActivity"
         android:exported="false"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
         android:label="${NAME}"
-        android:launchMode="singleInstance"
+        android:launchMode="singleTop"
         android:screenOrientation="landscape"
         android:resizeableActivity="false"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
