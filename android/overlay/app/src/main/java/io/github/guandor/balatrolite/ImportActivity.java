@@ -45,7 +45,7 @@ public final class ImportActivity extends Activity {
     private static final String PREF_EXTERNAL_SAVES_MIGRATED = "external_saves_migrated";
     // Increment whenever patch behavior changes without relying on the APK's
     // versionCode. Local debug builds intentionally keep versionCode 1.
-    private static final int PATCH_SCHEMA_VERSION = 3;
+    private static final int PATCH_SCHEMA_VERSION = 4;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private TextView status;
@@ -117,7 +117,7 @@ public final class ImportActivity extends Activity {
             launchGame();
         } else if (sourceLove.isFile()) {
             buildImportInterface();
-            setBusy("Updating the handheld patch…");
+            setBusy("Updating Balatro Lite…");
             worker.execute(() -> patchStoredGame(false));
         } else {
             buildImportInterface();
@@ -412,8 +412,7 @@ public final class ImportActivity extends Activity {
 
     private void patchStoredGame(boolean freshImport) {
         try {
-            postStatus(freshImport ? "Applying the handheld and Android patches…" :
-                "Updating the handheld patch…");
+            postStatus(freshImport ? "Applying the Android patches…" : "Updating Balatro Lite…");
             byte[] smallScreen = readAsset("patches/small_screen.lua");
             byte[] options = readAsset("patches/options.lua");
             byte[] controls = readAsset("patches/controls.lua");

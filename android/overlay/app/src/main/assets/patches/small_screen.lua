@@ -1,15 +1,5 @@
--- PortMaster handheld layout for Balatro.
---
--- This file is injected into the user's licensed Balatro archive by the
--- Balatro launcher, and only when the launcher's display setup was
--- answered with the small screen layout -- choosing the original one builds
--- without it, which is the whole of what that answer does. Its siblings
--- options.lua, controls.lua and perf.lua are injected either way: nothing in
--- them depends on the room the game is drawn into.
---
--- It deliberately overrides only presentation functions; game rules and saves are
--- left untouched. Every measurement below is derived from the panel the game is
--- actually running on, so one patched archive is portable across devices.
+-- Optional small-screen layout for Balatro Lite.
+-- Only presentation changes. The layout adapts to the current display.
 
 -- Within the supported 1:1 to 2.4:1 range, the room is given the panel's own
 -- aspect ratio and the desktop border is dropped, so the logical playfield covers
@@ -94,7 +84,7 @@ G.TILE_H = ROOM_H
 -- display because the room and the panel share an aspect ratio.
 local original_init_window = Game.init_window
 function Game:init_window(...)
-    local windows_runner = os.getenv('BALATRO_PM_WINDOWS_WINDOWED') == '1'
+    local windows_runner = os.getenv('BALATRO_LITE_WINDOWS_WINDOWED') == '1'
     if windows_runner then
         self.SETTINGS.WINDOW.screenmode = 'Windowed'
     end
@@ -108,8 +98,8 @@ function Game:init_window(...)
     self.window_prev.orig_ratio = self.WINDOWTRANS.w/self.WINDOWTRANS.h
     if windows_runner then
         love.window.updateMode(
-            tonumber(os.getenv('BALATRO_PM_WINDOWS_WIDTH')) or 1024,
-            tonumber(os.getenv('BALATRO_PM_WINDOWS_HEIGHT')) or 768,
+            tonumber(os.getenv('BALATRO_LITE_WINDOWS_WIDTH')) or 1024,
+            tonumber(os.getenv('BALATRO_LITE_WINDOWS_HEIGHT')) or 768,
             {
                 fullscreen = false,
                 resizable = true,

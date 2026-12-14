@@ -121,11 +121,11 @@ final class BalatroPatcher {
                 }
 
                 // These are supplied by Balatro Lite below, so omit any stale copies.
-                if (name.equals("portmaster/small_screen.lua") ||
-                    name.equals("portmaster/options.lua") ||
-                    name.equals("portmaster/controls.lua") ||
-                    name.equals("portmaster/pm_android_config.lua") ||
-                    name.equals("portmaster/perf.lua") ||
+                if (name.equals("balatro_lite/small_screen.lua") ||
+                    name.equals("balatro_lite/options.lua") ||
+                    name.equals("balatro_lite/controls.lua") ||
+                    name.equals("balatro_lite/android_config.lua") ||
+                    name.equals("balatro_lite/perf.lua") ||
                     (smallLayout && name.equals("resources/fonts/m6x11plus.ttf"))) {
                     input.closeEntry();
                     continue;
@@ -154,17 +154,17 @@ final class BalatroPatcher {
             }
 
             progress.onProgress("Adding the selected port settings…");
-            addBytes(output, "portmaster/options.lua", optionsPatch);
-            addBytes(output, "portmaster/controls.lua", controlsPatch);
+            addBytes(output, "balatro_lite/options.lua", optionsPatch);
+            addBytes(output, "balatro_lite/controls.lua", controlsPatch);
             addBytes(
                 output,
-                "portmaster/pm_android_config.lua",
-                ("G.BALATRO_PM_PERF_OPTIMIZATIONS = " +
+                "balatro_lite/android_config.lua",
+                ("G.BALATRO_LITE_PERF_OPTIMIZATIONS = " +
                     (performanceOptimizations ? "true\n" : "false\n")).getBytes(UTF_8)
             );
-            addBytes(output, "portmaster/perf.lua", performancePatch);
+            addBytes(output, "balatro_lite/perf.lua", performancePatch);
             if (smallLayout) {
-                addBytes(output, "portmaster/small_screen.lua", smallScreenPatch);
+                addBytes(output, "balatro_lite/small_screen.lua", smallScreenPatch);
                 addBytes(output, "resources/fonts/m6x11plus.ttf", nunitoFont);
             }
         } catch (PatchException error) {
@@ -176,11 +176,11 @@ final class BalatroPatcher {
         }
 
         try (ZipFile result = new ZipFile(temporary)) {
-            if (result.getEntry("portmaster/options.lua") == null ||
-                result.getEntry("portmaster/controls.lua") == null ||
-                result.getEntry("portmaster/pm_android_config.lua") == null ||
-                result.getEntry("portmaster/perf.lua") == null ||
-                (smallLayout && (result.getEntry("portmaster/small_screen.lua") == null ||
+            if (result.getEntry("balatro_lite/options.lua") == null ||
+                result.getEntry("balatro_lite/controls.lua") == null ||
+                result.getEntry("balatro_lite/android_config.lua") == null ||
+                result.getEntry("balatro_lite/perf.lua") == null ||
+                (smallLayout && (result.getEntry("balatro_lite/small_screen.lua") == null ||
                     result.getEntry("resources/fonts/m6x11plus.ttf") == null))) {
                 throw new PatchException("The completed game archive failed verification.");
             }
@@ -235,11 +235,11 @@ final class BalatroPatcher {
                     text,
                     "require \"challenges\"",
                     "require \"challenges\"\n" +
-                        "require \"portmaster/options\"\n" +
-                        "require \"portmaster/controls\"\n" +
-                        "require \"portmaster/pm_android_config\"\n" +
-                        (smallLayout ? "require \"portmaster/small_screen\"\n" : "") +
-                        "require \"portmaster/perf\"",
+                        "require \"balatro_lite/options\"\n" +
+                        "require \"balatro_lite/controls\"\n" +
+                        "require \"balatro_lite/android_config\"\n" +
+                        (smallLayout ? "require \"balatro_lite/small_screen\"\n" : "") +
+                        "require \"balatro_lite/perf\"",
                     1,
                     name
                 );

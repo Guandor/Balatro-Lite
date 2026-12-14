@@ -1,109 +1,19 @@
--- The launcher's own questions, reachable from the game's options menu.
---
--- This port's setup is settled before the game starts. Which physical button is
--- which has to be handed to SDL before anything opens the pad, and the layout
--- and performance answers decide how the patched archive is put together, which
--- has already happened by the time any of it is running. So they are asked by
--- the screens the launcher shows first, and the answers live in two files in
--- the port's saves folder.
---
--- That makes "ask me again" a small thing: mark the files, and the next launch
--- asks. This adds one options-menu entry that does exactly that for all of
--- them, because they are one thing to the player -- the setup this port did
--- before it started -- and because splitting it into one entry per file left a
--- menu whose entries could not be told apart. It says underneath itself what it
--- will do and when, and reports back once it is waiting for a restart. Nothing
--- here changes the game or its saves.
---
--- Loaded whichever layout is in force, so the way back to the setup screens
--- does not depend on the answers given to them.
+-- Tell the Android launcher to show setup again on the next launch.
+if love.system.getOS() ~= 'Android' then return end
 
-local BUTTON_MAP_FILE = os.getenv('BALATRO_PM_BUTTON_MAP_FILE')
-local SETUP_FILE = os.getenv('BALATRO_PM_SETUP_FILE')
-local IS_ANDROID = love.system.getOS() == 'Android'
-local ANDROID_SETUP_REQUEST = 'android-port-setup.request'
-
-local function file_missing(path)
-    if not path then return false end
-    local file = io.open(path, 'r')
-    if not file then return true end
-    file:close()
-    return false
-end
-
--- The display answers are worth keeping when the question is asked again: the
--- setup screen starts on whatever is in force, so a player who opens it to look
--- at the other option and leaves it alone changes nothing. Marking the file
--- rather than removing it is what keeps them there. Removing it also works --
--- deleting it by hand is the documented way -- and is the fallback for a saves
--- folder this cannot write to.
-local function setup_is_pending()
-    if IS_ANDROID then
-        return love.filesystem.getInfo(ANDROID_SETUP_REQUEST, 'file') ~= nil
-    end
-    if not SETUP_FILE then return false end
-    local file = io.open(SETUP_FILE, 'r')
-    if not file then return true end
-    local pending = false
-    for line in file:lines() do
-        if line:match('^%s*ask%s*=%s*1%s*$') then pending = true end
-    end
-    file:close()
-    return pending
-end
-
-local function request_setup()
-    if IS_ANDROID then
-        love.filesystem.write(ANDROID_SETUP_REQUEST, '1\n')
-        return
-    end
-    if not SETUP_FILE then return end
-    local file = io.open(SETUP_FILE, 'a')
-    if not file then
-        os.remove(SETUP_FILE)
-        return
-    end
-    file:write('ask=1\n')
-    file:close()
-end
-
-local BUTTON = 'pm_port_setup'
+local SETUP_REQUEST = 'android-port-setup.request'
+local BUTTON = 'balatro_lite_setup'
 local LABEL = 'Initialize Port Settings'
 local PENDING_LABEL = 'Port Settings: On Restart'
--- Split by hand because a UIT text node does not wrap, and kept to the same
--- number of lines in both states so pressing this does not resize the menu.
-local EXPLANATION = IS_ANDROID and {
+-- Text nodes do not wrap. Keep both states the same height.
+local EXPLANATION = {
     'Sets the screen layout and performance',
     'again on the next launch.',
-} or {
-    'Sets the screen layout, performance and',
-    'your buttons again on the next launch.',
 }
-local PENDING_EXPLANATION = IS_ANDROID and {
+local PENDING_EXPLANATION = {
     'Restart the app to set the layout and',
     'performance again.',
-} or {
-    'Restart the port to set the layout,',
-    'performance and buttons again.',
 }
-
--- A file the launcher never named has nothing to mark, which is what running
--- the game outside the launcher looks like. With neither named there is no
--- setup to send the player back to, and no entry is added at all.
-local function is_active()
-    return IS_ANDROID or SETUP_FILE ~= nil or BUTTON_MAP_FILE ~= nil
-end
-
--- Waiting on a restart if any part of the setup is, because that is what the
--- entry has to report: something will be asked when the port next starts.
-local function is_pending()
-    return setup_is_pending() or file_missing(BUTTON_MAP_FILE)
-end
-
-local function request_setup_all()
-    request_setup()
-    if not IS_ANDROID and BUTTON_MAP_FILE then os.remove(BUTTON_MAP_FILE) end
-end
 
 local function line_node(text)
     return {n = G.UIT.R, config = {align = 'cm', padding = 0}, nodes = {
@@ -116,7 +26,7 @@ end
 -- this out exactly as it lays out its own entries, with the explanation
 -- stacked under the button rather than beside it.
 local function entry_node()
-    local pending = is_pending()
+    local pending = love.filesystem.getInfo(SETUP_REQUEST, 'file') ~= nil
     local column = {
         UIBox_button{
             id = BUTTON,
@@ -212,7 +122,6 @@ if type(create_UIBox_generic_options) == 'function' then
 end
 
 local function add_setup_options(build, ...)
-    if not is_active() then return build(...) end
     building_options, added_to_contents = true, false
     local ok, definition = pcall(build, ...)
     building_options = false
@@ -226,7 +135,7 @@ end
 local rebuild_options
 
 G.FUNCS[BUTTON] = function()
-    request_setup_all()
+    love.filesystem.write(SETUP_REQUEST, '1\n')
     -- Reopen the menu so the entry reports back, rather than looking unpressed.
     if rebuild_options then
         pcall(function()

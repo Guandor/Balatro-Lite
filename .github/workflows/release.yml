@@ -1,6 +1,5 @@
-# Builds the same installable balatro.zip layout as PortMaster's release builder
-# and attaches it, the Android APK and recompa.json to a draft GitHub
-# release for a maintainer to inspect and publish.
+# Prepare a draft release with the signed Balatro Lite APK, Recompa
+# manifest and source for the bundled Android audio libraries.
 #
 # Run it by pushing a tag (git tag v1.2.0 && git push origin v1.2.0). Release
 # tags are protected in GitHub, so the workflow deliberately does not create
@@ -103,108 +102,6 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Releasing $version"
 
-      - name: Build the port archive
-        id: build
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          staging="$(mktemp -d)"
-
-          # PortMaster stores metadata beside the port source, then moves it
-          # into the installable balatro folder when building balatro.zip.
-          cp "Balatro.sh" "$staging/"
-          mkdir -p "$staging/balatro"
-          cp -r balatro/. "$staging/balatro/"
-          rm -f "$staging/balatro/.gitignore"
-          # The repository README also documents the independent Android APK.
-          # Remove its marked repository-only blocks from the PortMaster ZIP.
-          python3 - README.md "$staging/balatro/balatro.md" "$staging" <<'PY'
-          import pathlib
-          import re
-          import sys
-
-          source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
-          start = "<!-- PORTMASTER_REPACK_REMOVE_START -->"
-          end = "<!-- PORTMASTER_REPACK_REMOVE_END -->"
-          if source.count(start) == 0 or source.count(start) != source.count(end):
-              raise SystemExit("README repository-only markers are missing or unbalanced.")
-          pattern = rf"(?ms)^{re.escape(start)}\n.*?^{re.escape(end)}(?:\n)?"
-          output = re.sub(pattern, "", source)
-          output = re.sub(r"\n{3,}", "\n\n", output)
-          if start in output or end in output:
-              raise SystemExit("README repository-only markers were not removed cleanly.")
-          pathlib.Path(sys.argv[2]).write_text(output, encoding="utf-8", newline="\n")
-
-          staging = pathlib.Path(sys.argv[3])
-          shell_files = [staging / "Balatro.sh", staging / "balatro/tools/patchscript"]
-          lua_files = (staging / "balatro").rglob("*.lua")
-          for path in [*shell_files, *lua_files]:
-              code = path.read_text(encoding="utf-8")
-              if path.suffix == ".lua":
-                  code = re.sub(r"(?m)^[ \t]*--[^\n]*(?:\n|$)", "", code)
-                  code = code.lstrip("\n")
-              else:
-                  code = re.sub(r"(?m)^(?!#!)[ \t]*#[^\n]*(?:\n|$)", "", code)
-              code = re.sub(r"\n{3,}", "\n\n", code)
-              path.write_text(code, encoding="utf-8", newline="\n")
-          PY
-          cp cover.png gameinfo.xml screenshot.jpg "$staging/balatro/"
-          # PortMaster serializes the manifest with four-space indentation in
-          # the built ZIP. Match that output rather than copying source bytes.
-          python3 -c 'import json, sys; data=json.load(open(sys.argv[1], encoding="utf-8")); data["attr"]["runtime"] = data["attr"]["runtime"] or []; json.dump(data, open(sys.argv[2], "w", encoding="utf-8"), indent=4)' \
-            port.json "$staging/balatro/port.json"
-
-          # Info-ZIP follows links unless explicitly told otherwise. Reject
-          # links instead of shipping them or risking a runner file being
-          # copied into the public archive.
-          link="$(find "$staging" -type l -print -quit)"
-          if [ -n "$link" ]; then
-            echo "::error::Refusing to package symbolic link: $link"
-            exit 1
-          fi
-
-          # Anything a device or a local test run leaves behind. None of it is
-          # tracked, so this is belt and braces -- except the game itself, which
-          # must never be redistributed.
-          rm -rf "$staging/balatro/saves" "$staging/balatro/patch-work"
-          rm -f "$staging/balatro/log.txt" "$staging/balatro/Balatro_pm" \
-            "$staging/balatro/.balatro-build.txt"
-          find "$staging/balatro" \
-            \( -iname '*.exe' -o -iname '*.love' \) -type f -delete
-
-          # PortMaster chmods bin/* itself, but the launcher has to be runnable
-          # before it can do that.
-          chmod +x "$staging/Balatro.sh"
-          find "$staging/balatro/bin" -type f -exec chmod +x {} +
-
-          mkdir -p dist
-          name="balatro.zip"
-          out="$PWD/dist/$name"
-          ( cd "$staging" && zip -r -q -X "$out" "Balatro.sh" balatro )
-
-          # Test the archive and verify both the allowlist and the files that
-          # must never be redistributed.
-          unzip -tq "$out"
-          zipinfo -1 "$out" > archive-files.txt
-          unexpected="$(grep -Ev '^(Balatro\.sh|balatro(/.*)?)$' archive-files.txt || true)"
-          if [ -n "$unexpected" ]; then
-            echo "::error::Archive contains an unexpected top-level path:"
-            printf '%s\n' "$unexpected"
-            exit 1
-          fi
-          forbidden="$(grep -Ei '(^|/)(saves|patch-work)(/|$)|(^|/)(log\.txt|Balatro_pm)$|\.(exe|love)$' archive-files.txt || true)"
-          if [ -n "$forbidden" ]; then
-            echo "::error::Archive contains a forbidden game or runtime file:"
-            printf '%s\n' "$forbidden"
-            exit 1
-          fi
-
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "path=dist/$name" >> "$GITHUB_OUTPUT"
-          echo "Built $name ($(du -h "$out" | cut -f1))"
-          unzip -l "$out" | sed -n '1,20p'
-
       - name: Check Android signing configuration
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -246,6 +143,15 @@ jobs:
           set -euo pipefail
           android_work="$RUNNER_TEMP/balatro-lite-love-android"
           bash android/prepare-love-android.sh "$android_work"
+
+          # Include the audio sources from this checkout before Gradle generates
+          # build outputs. OpenAL Soft links Oboe statically.
+          mkdir -p dist
+          tar -czf dist/third-party-sources.tar.gz THIRD_PARTY_NOTICES.txt \
+            -C "$android_work" license.txt love/src/jni/{Android.mk,Application.mk,mpg123-1.17.0,openal-soft} \
+            love/src/jni/{detect_androidapi,detect_love,detect_ndkrel}.{sh,ps1} \
+            love/src/jni/oboe/{Android.mk,LICENSE,AUTHORS,include,src}
+
           (
             cd "$android_work"
             ./gradlew --no-daemon assembleNormalNoRecordRelease \
@@ -264,17 +170,18 @@ jobs:
             exit 1
           fi
 
-          mkdir -p dist
           name="balatrolite-$VERSION.apk"
           aligned="$RUNNER_TEMP/balatro-lite-aligned.apk"
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 "$unsigned" "$aligned"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "path=dist/$name" >> "$GITHUB_OUTPUT"
+          echo "assets=$android_work/app/src/main/assets" >> "$GITHUB_OUTPUT"
 
       - name: Sign and verify the Android APK
         env:
           APK_NAME: ${{ steps.android.outputs.name }}
           APK_PATH: ${{ steps.android.outputs.path }}
+          ASSETS: ${{ steps.android.outputs.assets }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -295,6 +202,9 @@ jobs:
 
           unzip -tq "$APK_PATH"
           unzip -Z1 "$APK_PATH" > apk-files.txt
+          for asset in "$ASSETS"/{patches,licenses}/*; do
+            unzip -p "$APK_PATH" "assets/${asset#"$ASSETS"/}" | cmp - "$asset"
+          done
           forbidden="$(grep -Ei '\.(exe|love)$' apk-files.txt || true)"
           if [ -n "$forbidden" ]; then
             echo "::error::APK contains forbidden purchased game data:"
@@ -343,7 +253,6 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL || 'anthropic/claude-sonnet-4.5' }}
           VERSION: ${{ steps.version.outputs.version }}
-          ZIP_NAME: ${{ steps.build.outputs.name }}
           APK_NAME: ${{ steps.android.outputs.name }}
           # Diffs are far bigger than the messages that used to be sent alone,
           # so this is sized for a release range rather than a commit list.
@@ -366,21 +275,9 @@ jobs:
               echo
               echo "## Install"
               echo
-              echo "Requires your own copy of Balatro."
+              echo "Install \`$APK_NAME\` on Android. On first launch, select \`Balatro.exe\` (Windows) or \`Balatro.love\` (macOS) from your own Steam copy of Balatro."
               echo
-              echo "### Android"
-              echo
-              echo "Install \`$APK_NAME\`. On first launch, choose your own \`Balatro.exe\` (Windows) or \`Balatro.love\` (macOS). Balatro Lite patches the file on your device."
-              echo
-              echo "### PortMaster"
-              echo
-              echo "Download \`$ZIP_NAME\`, then either:"
-              echo
-              echo "- copy it, still zipped, into PortMaster's \`autoinstall\` folder and open PortMaster, or"
-              echo "- unzip it into your device's \`ports\` folder."
-              echo
-              echo "Either way, then copy your Balatro game file into the \`balatro\` folder."
-              echo "See the README for which file that is."
+              echo "The optional \`third-party-sources.tar.gz\` contains the source for the bundled audio libraries."
             } >> notes.md
           }
 
@@ -412,9 +309,8 @@ jobs:
             echo "::warning::Model input was truncated at $MODEL_INPUT_LIMIT bytes."
           fi
 
-          prompt='You are writing the release notes for Balatro, a
-          PortMaster and Android handheld port of the game for small-screen
-          devices. The
+          prompt='You are writing release notes for Balatro Lite, an Android
+          port of Balatro with an optional small-screen layout. The
           user message holds the commits since the last release -- each subject
           followed by its body -- and then the full diffs for the same range,
           which may be truncated at the end.
@@ -456,7 +352,7 @@ jobs:
             https://openrouter.ai/api/v1/chat/completions \
             -H "Authorization: Bearer $OPENROUTER_API_KEY" \
             -H 'Content-Type: application/json' \
-            -H 'X-Title: Balatro release notes' \
+            -H 'X-Title: Balatro Lite release notes' \
             --data-binary @request.json) || http=000
 
           if [ "$http" != "200" ]; then
@@ -480,12 +376,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
-          ZIP_PATH: ${{ steps.build.outputs.path }}
           APK_PATH: ${{ steps.android.outputs.path }}
         run: |
           set -euo pipefail
-          gh release create "$VERSION" "$ZIP_PATH" "$APK_PATH" recompa.json \
-            --title "Balatro $VERSION" \
+          gh release create "$VERSION" "$APK_PATH" recompa.json dist/third-party-sources.tar.gz \
+            --title "Balatro Lite $VERSION" \
             --notes-file notes.md \
             --draft \
             --target "$GITHUB_SHA"

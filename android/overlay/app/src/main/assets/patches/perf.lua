@@ -15,9 +15,9 @@
 -- also leaves the game's own source and shaders unpatched, so both halves of
 -- the change come and go together. This file is loaded either way: with the
 -- answer "off" its only job is to hand back the settings the other answer took.
-local PERF_OPTIMIZATIONS = G.BALATRO_PM_PERF_OPTIMIZATIONS
+local PERF_OPTIMIZATIONS = G.BALATRO_LITE_PERF_OPTIMIZATIONS
 if PERF_OPTIMIZATIONS == nil then
-    PERF_OPTIMIZATIONS = os.getenv('BALATRO_PM_PERF_OPTIMIZATIONS') ~= '0'
+    PERF_OPTIMIZATIONS = os.getenv('BALATRO_LITE_PERF_OPTIMIZATIONS') ~= '0'
 end
 
 -- Balatro keeps its graphics settings in the profile, so the ones this turns
@@ -26,6 +26,7 @@ end
 -- had done it. So record that the port set them, and hand them back on the
 -- first launch after the answer changes. Cleared once returned, which is what
 -- keeps this from overriding a player who then turns them down themselves.
+-- Keep the saved key used by earlier Android releases.
 local LITE_GRAPHICS = 'pm_lite_graphics'
 
 -- Balatro's own defaults, from globals.lua. Reduced motion has none there --
@@ -144,11 +145,11 @@ function DynaText:update(dt)
     self:update_text()
     focused = self.strings[self.focused_string]
     local current_string = focused and focused.string
-    if not self.pm_perf_letters_aligned or
+    if not self.lite_perf_letters_aligned or
        previous_string ~= current_string or self.config.pop_in or
        self.config.pop_out or self.pop_cycle then
         self:align_letters()
-        self.pm_perf_letters_aligned = true
+        self.lite_perf_letters_aligned = true
     else
         self.string = current_string
     end
@@ -195,7 +196,7 @@ function CardArea:align_cards(...)
         return original_cardarea_align_cards(self, ...)
     end
 
-    local cache = self.pm_perf_deck_alignment
+    local cache = self.lite_perf_deck_alignment
     local stable = cache and cache.count == #self.cards and
         cache.x == self.T.x and cache.y == self.T.y and
         cache.w == self.T.w and cache.h == self.T.h
@@ -212,8 +213,8 @@ function CardArea:align_cards(...)
     if stable then return end
 
     local result = original_cardarea_align_cards(self, ...)
-    self.pm_perf_deck_alignment = cache or {}
-    cache = self.pm_perf_deck_alignment
+    self.lite_perf_deck_alignment = cache or {}
+    cache = self.lite_perf_deck_alignment
     cache.count, cache.x, cache.y = #self.cards, self.T.x, self.T.y
     cache.w, cache.h = self.T.w, self.T.h
     return result
@@ -228,10 +229,10 @@ function Particles:update(dt)
     local old_count = #self.particles
     local result = original_particles_update(self, dt)
     for i = old_count + 1, #self.particles do
-        self.pm_perf_particle_sequence =
-            (self.pm_perf_particle_sequence or 0) + 1
-        if self.pm_perf_particle_sequence % 3 == 0 then
-            self.particles[i].pm_perf_ghost = true
+        self.lite_perf_particle_sequence =
+            (self.lite_perf_particle_sequence or 0) + 1
+        if self.lite_perf_particle_sequence % 3 == 0 then
+            self.particles[i].lite_perf_ghost = true
             self.particles[i].draw = false
         end
     end
@@ -248,7 +249,7 @@ function Particles:move(dt)
         local particle = self.particles[i]
         particle.age = particle.age + dt
 
-        if particle.pm_perf_ghost then
+        if particle.lite_perf_ghost then
             particle.draw = false
             if particle.age > self.lifespan then
                 table.remove(self.particles, i)
@@ -503,7 +504,7 @@ end
 -- once. A heap that climbs while objects holds steady is collection falling
 -- behind; objects climbing is something being created during the run and never
 -- removed, which is a different bug in a different place.
-if os.getenv('BALATRO_PM_PERF_HUD') == '1' then
+if os.getenv('BALATRO_LITE_PERF_HUD') == '1' then
 local hud_font
 local hud_frames, hud_elapsed, hud_fps = 0, 0, 0
 local hud_line = ''

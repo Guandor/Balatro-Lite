@@ -6,14 +6,14 @@ import java.nio.file.Files;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/** Small host-JVM smoke test used against a locally owned Balatro.exe. */
+/** Host-JVM smoke test for a locally owned Balatro.exe or Balatro.love. */
 public final class BalatroPatcherSmokeTest {
     private BalatroPatcherSmokeTest() {}
 
     public static void main(String[] args) throws Exception {
         if (args.length != 7) {
             throw new IllegalArgumentException(
-                "Expected: Balatro.exe small_screen.lua options.lua controls.lua perf.lua " +
+                "Expected: Balatro.exe|Balatro.love small_screen.lua options.lua controls.lua perf.lua " +
                 "Nunito-Black.ttf output-directory"
             );
         }
@@ -48,16 +48,21 @@ public final class BalatroPatcherSmokeTest {
         );
 
         try (ZipFile archive = new ZipFile(patched)) {
-            require(archive.getEntry("portmaster/small_screen.lua") != null, "layout missing");
-            require(archive.getEntry("portmaster/options.lua") != null, "options missing");
-            require(archive.getEntry("portmaster/controls.lua") != null, "device patch missing");
-            require(archive.getEntry("portmaster/pm_android_config.lua") != null,
-                "Android settings missing");
-            require(archive.getEntry("portmaster/perf.lua") != null, "performance patch missing");
+            String main = read(archive, "main.lua");
+            int previous = -1;
+            for (String module : new String[]{"options", "controls", "android_config", "small_screen", "perf"}) {
+                String path = "balatro_lite/" + module;
+                require(archive.getEntry(path + ".lua") != null, path + " missing");
+                int position = main.indexOf("require \"" + path + "\"");
+                require(position > previous, path + " not loaded in the expected order");
+                previous = position;
+            }
+            require(read(archive, "balatro_lite/android_config.lua").contains(
+                "G.BALATRO_LITE_PERF_OPTIMIZATIONS = true"), "performance setting missing");
             require(archive.getEntry("resources/fonts/m6x11plus.ttf") != null, "font missing");
             require(read(archive, "globals.lua").contains("crt = 0,"),
                 "performance-on defaults missing");
-            require(read(archive, "main.lua").contains("G.FPS_CAP = G.FPS_CAP or 500"),
+            require(main.contains("G.FPS_CAP = G.FPS_CAP or 500"),
                 "main.lua should leave the frame cap to perf.lua");
             require(read(archive, "conf.lua").contains("t.externalstorage = true"),
                 "Android external save storage is not enabled");
@@ -76,11 +81,11 @@ public final class BalatroPatcherSmokeTest {
             System.out::println
         );
         try (ZipFile archive = new ZipFile(original)) {
-            require(archive.getEntry("portmaster/small_screen.lua") == null,
+            require(archive.getEntry("balatro_lite/small_screen.lua") == null,
                 "original layout unexpectedly contains the small-screen module");
-            require(read(archive, "portmaster/pm_android_config.lua").contains("false"),
+            require(read(archive, "balatro_lite/android_config.lua").contains("false"),
                 "performance-off setting missing");
-            require(!read(archive, "main.lua").contains("portmaster/small_screen"),
+            require(!read(archive, "main.lua").contains("balatro_lite/small_screen"),
                 "original layout unexpectedly requires the small-screen module");
             require(read(archive, "resources/shaders/background.fs").contains("i < 5; i++"),
                 "performance-off build unexpectedly trimmed the background shader");
@@ -95,9 +100,9 @@ public final class BalatroPatcherSmokeTest {
             true, false, System.out::println
         );
         try (ZipFile archive = new ZipFile(smallStock)) {
-            require(archive.getEntry("portmaster/small_screen.lua") != null,
+            require(archive.getEntry("balatro_lite/small_screen.lua") != null,
                 "small/performance-off layout missing");
-            require(read(archive, "portmaster/pm_android_config.lua").contains("false"),
+            require(read(archive, "balatro_lite/android_config.lua").contains("false"),
                 "small/performance-off setting missing");
             require(read(archive, "globals.lua").contains("crt = 70,"),
                 "small layout incorrectly enabled performance defaults");
@@ -112,9 +117,9 @@ public final class BalatroPatcherSmokeTest {
             false, true, System.out::println
         );
         try (ZipFile archive = new ZipFile(originalOptimized)) {
-            require(archive.getEntry("portmaster/small_screen.lua") == null,
+            require(archive.getEntry("balatro_lite/small_screen.lua") == null,
                 "original/performance-on build contains the small-screen module");
-            require(read(archive, "portmaster/pm_android_config.lua").contains("true"),
+            require(read(archive, "balatro_lite/android_config.lua").contains("true"),
                 "original/performance-on setting missing");
             require(read(archive, "globals.lua").contains("crt = 0,"),
                 "original/performance-on defaults missing");

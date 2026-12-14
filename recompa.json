@@ -6,6 +6,7 @@
   "game": "Balatro",
   "original_platform": "pc",
   "type": "source-port",
+  "license": "MIT",
   "description": "Balatro Lite runs Balatro on Android with an optional small-screen layout and reduced visual effects. You need your own Steam copy of Balatro 1.0.1o.",
   "genres": ["puzzle"],
   "dual_screen": false,

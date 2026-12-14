@@ -1,0 +1,48 @@
+Balatro Lite licenses and credits
+================================
+
+The MIT license in LICENSE covers Guandor's original port code and
+documentation. The APK includes it as assets/licenses/LICENSE.Balatro-Lite.txt
+alongside the notices for the components listed below.
+
+Balatro
+-------
+Balatro is a game by LocalThunk, published by Playstack. All rights in the
+game, its code, assets, artwork, screenshots and trademarks remain with
+their respective owners. The port's MIT license grants no rights to them.
+Players must supply their own copy of the game.
+https://www.playbalatro.com/
+
+Nunito
+------
+Copyright 2014 The Nunito Project Authors. Nunito Black is distributed
+under the SIL Open Font License 1.1. See LICENSE.Nunito_OFL.txt.
+https://github.com/googlefonts/nunito
+
+Android runtime
+---------------
+The Android build adapts LÖVE for Android 11.5 with a custom launcher,
+manifests, build settings and patch assets. LÖVE is copyright (c) 2006-2023
+LOVE Development Team and distributed under the zlib license.
+LICENSE.love-android.txt contains the project's notices and licenses.
+https://github.com/love2d/love-android/tree/7a32a370f9446581678dc2e7fbc4af3aac4643e6
+
+The APK includes separate notices for SDL2, LuaJIT, FreeType, libmodplug,
+libogg, libtheora and libvorbis. AndroidX and Oboe use the Apache License
+2.0 (LICENSE.Apache-2.0.txt). The NDK C++ runtime has its own LLVM license
+and exceptions (LICENSE.libcxx.txt).
+
+The APK uses the shared libraries libmpg123 (copyright 1995-2013 Michael
+Hipp and others, LGPL 2.1) and OpenAL Soft (LGPL 2.0 or later). See
+LICENSE.mpg123.txt, LICENSE.openal-soft.txt and LICENSE.love-android.txt.
+
+Corresponding source
+--------------------
+Each release includes third-party-sources.tar.gz with the source, build
+files and notices for libmpg123, OpenAL Soft and Oboe.
+https://github.com/Guandor/Balatro-Lite/releases
+
+To reproduce the build, run android/prepare-love-android.sh from the same
+release tag with a fresh output directory. The audio sources are under
+love/src/jni in that directory. The release workflow specifies the NDK
+version and Gradle build command.
